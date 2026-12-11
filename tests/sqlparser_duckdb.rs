@@ -911,3 +911,46 @@ fn test_duckdb_lambda_function() {
     let sql_transform = "SELECT list_transform([1, 2, 3], lambda x : x * 2)";
     duckdb().verified_stmt(sql_transform);
 }
+
+#[test]
+fn tokenize_nested_comment_boundaries() {
+    use sqlparser::tokenizer::{Token, Whitespace};
+
+    duckdb().tokenizes_to(
+        r"SELECT /* outer /* inner */ tail */+1",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::Whitespace(Whitespace::MultiLineComment(" outer /* inner ".into())),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("tail", None),
+            Token::Whitespace(Whitespace::Space),
+            Token::Mul,
+            Token::Div,
+            Token::Plus,
+            Token::Number("1".into(), false),
+        ],
+    );
+}
+
+#[test]
+fn tokenize_escape_string_boundaries() {
+    use sqlparser::tokenizer::{Token, Tokenizer, Whitespace};
+
+    assert_eq!(
+        Tokenizer::new(&DuckDbDialect, r"SELECT E'one\' two'")
+            .tokenize()
+            .unwrap_err()
+            .message,
+        "Unterminated string literal",
+    );
+    duckdb().tokenizes_to(
+        r"SELECT e'\\'",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("e", None),
+            Token::SingleQuotedString(r"\\".into()),
+        ],
+    );
+}

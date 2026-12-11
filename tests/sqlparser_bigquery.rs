@@ -2950,3 +2950,65 @@ fn test_create_snapshot_table() {
         "CREATE SNAPSHOT TABLE IF NOT EXISTS dataset_id.table1 CLONE dataset_id.table2 FOR SYSTEM_TIME AS OF TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 HOUR) OPTIONS(expiration_timestamp = TIMESTAMP '2025-01-01 00:00:00 UTC')",
     );
 }
+
+#[test]
+fn tokenize_quoted_identifier_boundaries() {
+    use sqlparser::tokenizer::{Tokenizer, Whitespace};
+
+    assert_eq!(
+        Tokenizer::new(&BigQueryDialect, r"SELECT `x\` y`")
+            .tokenize()
+            .unwrap_err()
+            .message,
+        "Expected close delimiter '`' before EOF.",
+    );
+    bigquery().tokenizes_to(
+        r"SELECT `z\\`",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word(r"z\\", Some('`')),
+        ],
+    );
+}
+
+#[test]
+fn tokenize_escaped_delimiters_in_byte_literals() {
+    use sqlparser::tokenizer::Tokenizer;
+
+    assert_eq!(
+        Tokenizer::new(&BigQueryDialect, r"SELECT b'a\' b'")
+            .tokenize()
+            .unwrap_err()
+            .message,
+        "Unterminated string literal",
+    );
+    assert_eq!(
+        Tokenizer::new(&BigQueryDialect, r#"SELECT B"""e\""" f""""#)
+            .tokenize()
+            .unwrap_err()
+            .message,
+        "Unterminated string literal",
+    );
+}
+
+#[test]
+fn tokenize_escaped_delimiters_in_raw_literals() {
+    use sqlparser::tokenizer::{Tokenizer, Whitespace};
+
+    assert_eq!(
+        Tokenizer::new(&BigQueryDialect, r#"SELECT R"c\" d""#)
+            .tokenize()
+            .unwrap_err()
+            .message,
+        "Unterminated string literal",
+    );
+    bigquery().tokenizes_to(
+        r"SELECT r'e\\'",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::SingleQuotedRawStringLiteral(r"e\\".into()),
+        ],
+    );
+}

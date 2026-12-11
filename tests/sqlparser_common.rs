@@ -19677,3 +19677,152 @@ fn parse_function_arg_call_chain_no_exponential_blowup() {
     rx.recv_timeout(Duration::from_secs(5))
         .expect("parser should reject this quickly, not loop exponentially");
 }
+
+#[test]
+fn tokenize_template_parameter_ranges() {
+    use sqlparser::tokenizer::Token::Mustache;
+
+    let mustache_tokens = |dialect: &dyn Dialect, sql: &str| {
+        Tokenizer::new(dialect, sql)
+            .with_unescape(false) // with_unescape(false) is used by c4_custom_sql
+            .tokenize_with_range()
+            .map(|tokens| {
+                tokens
+                    .into_iter()
+                    .map(|token| token.token)
+                    .filter(|token| matches!(token, Mustache(_)))
+                    .collect::<Vec<_>>()
+            })
+            .map_err(|error| error.message)
+    };
+
+    assert_eq!(
+        mustache_tokens(
+            &BigQueryDialect,
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &DuckDbDialect,
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &PostgreSqlDialect {},
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &RedshiftSqlDialect {},
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &SnowflakeDialect,
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &DatabricksDialect,
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &GenericDialect,
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &MySqlDialect {},
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &MsSqlDialect {},
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &ClickHouseDialect {},
+            r#"SELECT /* café {{block}} */ 'café {{string}}', -- {{line}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("outside".into())])
+    );
+
+    assert_eq!(
+        mustache_tokens(
+            &DuckDbDialect,
+            "SELECT /* café /* inner */ {{inside}} */ {{outside}}"
+        ),
+        Ok(vec![Mustache("inside".into()), Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(&DuckDbDialect, r"SELECT E'café\' {{inside}}', {{outside}}"),
+        Err("Unterminated string literal".into())
+    );
+    assert_eq!(
+        mustache_tokens(
+            &ClickHouseDialect {},
+            r#"SELECT # café {{inside}}
+    {{outside}}"#
+        ),
+        Ok(vec![Mustache("inside".into()), Mustache("outside".into())])
+    );
+    assert_eq!(
+        mustache_tokens(
+            &ClickHouseDialect {},
+            r#"SELECT "café\" {{inside}}", {{outside}}"#
+        ),
+        Err("Expected close delimiter '\"' before EOF.".into())
+    );
+    assert_eq!(
+        mustache_tokens(
+            &ClickHouseDialect {},
+            r"SELECT `café\` {{inside}}`, {{outside}}"
+        ),
+        Err("Expected close delimiter '`' before EOF.".into())
+    );
+    assert_eq!(
+        mustache_tokens(&BigQueryDialect, r"SELECT `café\` {{inside}}`, {{outside}}"),
+        Err("Expected close delimiter '`' before EOF.".into())
+    );
+    assert_eq!(
+        mustache_tokens(&BigQueryDialect, r"SELECT b'caf\' {{inside}}', {{outside}}"),
+        Err("Unterminated string literal".into())
+    );
+    assert_eq!(
+        mustache_tokens(
+            &BigQueryDialect,
+            r"SELECT r'café\' {{inside}}', {{outside}}"
+        ),
+        Err("Unterminated string literal".into())
+    );
+}

@@ -1879,3 +1879,72 @@ fn clickhouse_and_generic() -> TestedDialects {
         Box::new(GenericDialect {}),
     ])
 }
+
+#[test]
+fn tokenize_comment_boundaries() {
+    use sqlparser::tokenizer::{Token, Whitespace};
+
+    clickhouse().tokenizes_to(
+        r#"#!bin
+# text
+// text
+SELECT 1"#,
+        vec![
+            Token::Sharp,
+            Token::ExclamationMark,
+            Token::make_word("bin", None),
+            Token::Whitespace(Whitespace::Newline),
+            Token::Sharp,
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("text", None),
+            Token::Whitespace(Whitespace::Newline),
+            Token::Div,
+            Token::Div,
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("text", None),
+            Token::Whitespace(Whitespace::Newline),
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::Number("1".into(), false),
+        ],
+    );
+    clickhouse().tokenizes_to(
+        "SELECT 1 #name",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::Number("1".into(), false),
+            Token::Whitespace(Whitespace::Space),
+            Token::Sharp,
+            Token::make_word("name", None),
+        ],
+    );
+}
+
+#[test]
+fn tokenize_quoted_identifier_boundaries() {
+    use sqlparser::tokenizer::{Token, Tokenizer, Whitespace};
+
+    assert_eq!(
+        Tokenizer::new(&ClickHouseDialect {}, r#"SELECT "a\" b""#)
+            .tokenize()
+            .unwrap_err()
+            .message,
+        "Expected close delimiter '\"' before EOF.",
+    );
+    assert_eq!(
+        Tokenizer::new(&ClickHouseDialect {}, r"SELECT `a\` b`")
+            .tokenize()
+            .unwrap_err()
+            .message,
+        "Expected close delimiter '`' before EOF.",
+    );
+    clickhouse().tokenizes_to(
+        r"SELECT `c\\`",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word(r"c\\", Some('`')),
+        ],
+    );
+}
