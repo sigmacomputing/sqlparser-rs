@@ -2953,21 +2953,22 @@ fn test_create_snapshot_table() {
 
 #[test]
 fn tokenize_quoted_identifier_boundaries() {
-    use sqlparser::tokenizer::{Tokenizer, Whitespace};
+    use sqlparser::tokenizer::Whitespace;
 
-    assert_eq!(
-        Tokenizer::new(&BigQueryDialect, r"SELECT `x\` y`")
-            .tokenize()
-            .unwrap_err()
-            .message,
-        "Expected close delimiter '`' before EOF.",
+    bigquery().tokenizes_to(
+        r"SELECT `x\` y`",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("x` y", Some('`')),
+        ],
     );
     bigquery().tokenizes_to(
         r"SELECT `z\\`",
         vec![
             Token::make_keyword("SELECT"),
             Token::Whitespace(Whitespace::Space),
-            Token::make_word(r"z\\", Some('`')),
+            Token::make_word(r"z\", Some('`')),
         ],
     );
 }

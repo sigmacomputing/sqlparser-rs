@@ -51,6 +51,10 @@ impl Dialect for BigQueryDialect {
         true
     }
 
+    fn supports_quoted_identifier_backslash_escape(&self) -> bool {
+        true
+    }
+
     fn parse_statement(&self, parser: &mut Parser) -> Option<Result<Statement, ParserError>> {
         if parser.parse_keyword(Keyword::BEGIN) {
             if parser.peek_keyword(Keyword::TRANSACTION)
