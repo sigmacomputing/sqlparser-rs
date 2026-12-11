@@ -19782,7 +19782,7 @@ fn tokenize_template_parameter_ranges() {
             &DuckDbDialect,
             "SELECT /* café /* inner */ {{inside}} */ {{outside}}"
         ),
-        Ok(vec![Mustache("inside".into()), Mustache("outside".into())])
+        Ok(vec![Mustache("outside".into())])
     );
     assert_eq!(
         mustache_tokens(&DuckDbDialect, r"SELECT E'café\' {{inside}}', {{outside}}"),

@@ -921,12 +921,9 @@ fn tokenize_nested_comment_boundaries() {
         vec![
             Token::make_keyword("SELECT"),
             Token::Whitespace(Whitespace::Space),
-            Token::Whitespace(Whitespace::MultiLineComment(" outer /* inner ".into())),
-            Token::Whitespace(Whitespace::Space),
-            Token::make_word("tail", None),
-            Token::Whitespace(Whitespace::Space),
-            Token::Mul,
-            Token::Div,
+            Token::Whitespace(Whitespace::MultiLineComment(
+                " outer /* inner */ tail ".into(),
+            )),
             Token::Plus,
             Token::Number("1".into(), false),
         ],
