@@ -23,6 +23,14 @@ use crate::dialect::Dialect;
 pub struct ClickHouseDialect {}
 
 impl Dialect for ClickHouseDialect {
+    fn supports_double_slash_comments(&self) -> bool {
+        true
+    }
+
+    fn starts_hash_comment(&self, next: Option<char>) -> bool {
+        matches!(next, Some(' ' | '!'))
+    }
+
     fn is_identifier_start(&self, ch: char) -> bool {
         // See https://clickhouse.com/docs/en/sql-reference/syntax/#syntax-identifiers
         ch.is_ascii_lowercase() || ch.is_ascii_uppercase() || ch == '_'

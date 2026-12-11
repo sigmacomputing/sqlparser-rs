@@ -210,6 +210,16 @@ pub trait Dialect: Debug + Any {
         self.type_id()
     }
 
+    /// Whether a hash followed by the given character begins a line comment.
+    fn starts_hash_comment(&self, _next: Option<char>) -> bool {
+        false
+    }
+
+    /// Whether two slashes begin a line comment.
+    fn supports_double_slash_comments(&self) -> bool {
+        false
+    }
+
     /// Determine if a character starts a quoted identifier. The default
     /// implementation, accepting "double quoted" ids is both ANSI-compliant
     /// and appropriate for most dialects (with the notable exception of

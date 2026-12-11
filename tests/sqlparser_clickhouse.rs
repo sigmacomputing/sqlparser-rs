@@ -1890,18 +1890,20 @@ fn tokenize_comment_boundaries() {
 // text
 SELECT 1"#,
         vec![
-            Token::Sharp,
-            Token::ExclamationMark,
-            Token::make_word("bin", None),
+            Token::Whitespace(Whitespace::SingleLineComment {
+                prefix: "#".into(),
+                comment: "!bin".into(),
+            }),
             Token::Whitespace(Whitespace::Newline),
-            Token::Sharp,
-            Token::Whitespace(Whitespace::Space),
-            Token::make_word("text", None),
+            Token::Whitespace(Whitespace::SingleLineComment {
+                prefix: "#".into(),
+                comment: " text".into(),
+            }),
             Token::Whitespace(Whitespace::Newline),
-            Token::Div,
-            Token::Div,
-            Token::Whitespace(Whitespace::Space),
-            Token::make_word("text", None),
+            Token::Whitespace(Whitespace::SingleLineComment {
+                prefix: "//".into(),
+                comment: " text".into(),
+            }),
             Token::Whitespace(Whitespace::Newline),
             Token::make_keyword("SELECT"),
             Token::Whitespace(Whitespace::Space),

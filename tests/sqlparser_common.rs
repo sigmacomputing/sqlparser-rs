@@ -19794,7 +19794,7 @@ fn tokenize_template_parameter_ranges() {
             r#"SELECT # café {{inside}}
     {{outside}}"#
         ),
-        Ok(vec![Mustache("inside".into()), Mustache("outside".into())])
+        Ok(vec![Mustache("outside".into())])
     );
     assert_eq!(
         mustache_tokens(
