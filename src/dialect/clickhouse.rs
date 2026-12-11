@@ -31,6 +31,10 @@ impl Dialect for ClickHouseDialect {
         matches!(next, Some(' ' | '!'))
     }
 
+    fn supports_quoted_identifier_backslash_escape(&self) -> bool {
+        true
+    }
+
     fn is_identifier_start(&self, ch: char) -> bool {
         // See https://clickhouse.com/docs/en/sql-reference/syntax/#syntax-identifiers
         ch.is_ascii_lowercase() || ch.is_ascii_uppercase() || ch == '_'

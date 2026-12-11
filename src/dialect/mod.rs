@@ -220,6 +220,11 @@ pub trait Dialect: Debug + Any {
         false
     }
 
+    /// Whether a backslash can escape the delimiter of a quoted identifier.
+    fn supports_quoted_identifier_backslash_escape(&self) -> bool {
+        false
+    }
+
     /// Determine if a character starts a quoted identifier. The default
     /// implementation, accepting "double quoted" ids is both ANSI-compliant
     /// and appropriate for most dialects (with the notable exception of

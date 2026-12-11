@@ -1925,28 +1925,30 @@ SELECT 1"#,
 
 #[test]
 fn tokenize_quoted_identifier_boundaries() {
-    use sqlparser::tokenizer::{Token, Tokenizer, Whitespace};
+    use sqlparser::tokenizer::{Token, Whitespace};
 
-    assert_eq!(
-        Tokenizer::new(&ClickHouseDialect {}, r#"SELECT "a\" b""#)
-            .tokenize()
-            .unwrap_err()
-            .message,
-        "Expected close delimiter '\"' before EOF.",
+    clickhouse().tokenizes_to(
+        r#"SELECT "a\" b""#,
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("a\" b", Some('"')),
+        ],
     );
-    assert_eq!(
-        Tokenizer::new(&ClickHouseDialect {}, r"SELECT `a\` b`")
-            .tokenize()
-            .unwrap_err()
-            .message,
-        "Expected close delimiter '`' before EOF.",
+    clickhouse().tokenizes_to(
+        r"SELECT `a\` b`",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("a` b", Some('`')),
+        ],
     );
     clickhouse().tokenizes_to(
         r"SELECT `c\\`",
         vec![
             Token::make_keyword("SELECT"),
             Token::Whitespace(Whitespace::Space),
-            Token::make_word(r"c\\", Some('`')),
+            Token::make_word(r"c\", Some('`')),
         ],
     );
 }

@@ -19801,14 +19801,14 @@ fn tokenize_template_parameter_ranges() {
             &ClickHouseDialect {},
             r#"SELECT "café\" {{inside}}", {{outside}}"#
         ),
-        Err("Expected close delimiter '\"' before EOF.".into())
+        Ok(vec![Mustache("outside".into())])
     );
     assert_eq!(
         mustache_tokens(
             &ClickHouseDialect {},
             r"SELECT `café\` {{inside}}`, {{outside}}"
         ),
-        Err("Expected close delimiter '`' before EOF.".into())
+        Ok(vec![Mustache("outside".into())])
     );
     assert_eq!(
         mustache_tokens(&BigQueryDialect, r"SELECT `café\` {{inside}}`, {{outside}}"),

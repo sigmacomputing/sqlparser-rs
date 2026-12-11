@@ -2448,6 +2448,18 @@ impl<'a> Tokenizer<'a> {
         let mut last_char = None;
         let mut s = String::new();
         while let Some(ch) = chars.next() {
+            if ch == '\\' && self.dialect.supports_quoted_identifier_backslash_escape() {
+                if let Some(&next) = chars.peek() {
+                    if next == quote_end || next == '\\' {
+                        if !self.unescape {
+                            s.push(ch);
+                        }
+                        chars.next();
+                        s.push(next);
+                        continue;
+                    }
+                }
+            }
             if ch == quote_end {
                 if chars.peek() == Some(&quote_end) {
                     chars.next();
