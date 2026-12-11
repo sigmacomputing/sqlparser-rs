@@ -19786,7 +19786,7 @@ fn tokenize_template_parameter_ranges() {
     );
     assert_eq!(
         mustache_tokens(&DuckDbDialect, r"SELECT E'café\' {{inside}}', {{outside}}"),
-        Err("Unterminated string literal".into())
+        Ok(vec![Mustache("outside".into())])
     );
     assert_eq!(
         mustache_tokens(

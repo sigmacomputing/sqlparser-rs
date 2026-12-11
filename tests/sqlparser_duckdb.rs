@@ -932,22 +932,22 @@ fn tokenize_nested_comment_boundaries() {
 
 #[test]
 fn tokenize_escape_string_boundaries() {
-    use sqlparser::tokenizer::{Token, Tokenizer, Whitespace};
+    use sqlparser::tokenizer::{Token, Whitespace};
 
-    assert_eq!(
-        Tokenizer::new(&DuckDbDialect, r"SELECT E'one\' two'")
-            .tokenize()
-            .unwrap_err()
-            .message,
-        "Unterminated string literal",
+    duckdb().tokenizes_to(
+        r"SELECT E'one\' two'",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::EscapedStringLiteral("one' two".into()),
+        ],
     );
     duckdb().tokenizes_to(
         r"SELECT e'\\'",
         vec![
             Token::make_keyword("SELECT"),
             Token::Whitespace(Whitespace::Space),
-            Token::make_word("e", None),
-            Token::SingleQuotedString(r"\\".into()),
+            Token::EscapedStringLiteral(r"\".into()),
         ],
     );
 }

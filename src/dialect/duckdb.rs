@@ -28,6 +28,10 @@ impl Dialect for DuckDbDialect {
         true
     }
 
+    fn supports_string_escape_constant(&self) -> bool {
+        true
+    }
+
     fn supports_trailing_commas(&self) -> bool {
         true
     }
