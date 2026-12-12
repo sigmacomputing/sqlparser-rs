@@ -19785,6 +19785,13 @@ fn tokenize_template_parameter_ranges() {
         Ok(vec![Mustache("outside".into())])
     );
     assert_eq!(
+        mustache_tokens(
+            &RedshiftSqlDialect {},
+            "SELECT /* café /* inner */ {{inside}} */ {{outside}}"
+        ),
+        Ok(vec![Mustache("inside".into()), Mustache("outside".into())])
+    );
+    assert_eq!(
         mustache_tokens(&DuckDbDialect, r"SELECT E'café\' {{inside}}', {{outside}}"),
         Ok(vec![Mustache("outside".into())])
     );

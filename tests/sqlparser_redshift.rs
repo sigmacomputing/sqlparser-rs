@@ -542,3 +542,24 @@ fn test_partiql_from_alias_with_at_index() {
         _ => panic!("expected table factor"),
     }
 }
+
+#[test]
+fn tokenize_nested_comment_boundaries() {
+    use sqlparser::tokenizer::{Token, Whitespace};
+
+    redshift().tokenizes_to(
+        r"SELECT /* outer /* inner */ tail */+1",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::Whitespace(Whitespace::MultiLineComment(" outer /* inner ".into())),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("tail", None),
+            Token::Whitespace(Whitespace::Space),
+            Token::Mul,
+            Token::Div,
+            Token::Plus,
+            Token::Number("1".into(), false),
+        ],
+    );
+}
