@@ -2975,34 +2975,37 @@ fn tokenize_quoted_identifier_boundaries() {
 
 #[test]
 fn tokenize_escaped_delimiters_in_byte_literals() {
-    use sqlparser::tokenizer::Tokenizer;
+    use sqlparser::tokenizer::Whitespace;
 
-    assert_eq!(
-        Tokenizer::new(&BigQueryDialect, r"SELECT b'a\' b'")
-            .tokenize()
-            .unwrap_err()
-            .message,
-        "Unterminated string literal",
+    bigquery().tokenizes_to(
+        r"SELECT b'a\' b'",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::SingleQuotedByteStringLiteral(r"a\' b".into()),
+        ],
     );
-    assert_eq!(
-        Tokenizer::new(&BigQueryDialect, r#"SELECT B"""e\""" f""""#)
-            .tokenize()
-            .unwrap_err()
-            .message,
-        "Unterminated string literal",
+    bigquery().tokenizes_to(
+        r#"SELECT B"""e\""" f""""#,
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::TripleDoubleQuotedByteStringLiteral(r#"e\""" f"#.into()),
+        ],
     );
 }
 
 #[test]
 fn tokenize_escaped_delimiters_in_raw_literals() {
-    use sqlparser::tokenizer::{Tokenizer, Whitespace};
+    use sqlparser::tokenizer::Whitespace;
 
-    assert_eq!(
-        Tokenizer::new(&BigQueryDialect, r#"SELECT R"c\" d""#)
-            .tokenize()
-            .unwrap_err()
-            .message,
-        "Unterminated string literal",
+    bigquery().tokenizes_to(
+        r#"SELECT R"c\" d""#,
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::DoubleQuotedRawStringLiteral(r#"c\" d"#.into()),
+        ],
     );
     bigquery().tokenizes_to(
         r"SELECT r'e\\'",

@@ -866,6 +866,32 @@ enum NumStringQuoteChars {
     Many(NonZeroU8),
 }
 
+#[derive(Clone, Copy)]
+enum BackslashEscape {
+    /// Treat backslashes as ordinary characters.
+    /// Token will end at the next quote as a backslash cannot escape it.
+    Disabled,
+    /// Recognize escapes and decode them when unescaping is enabled.
+    /// With `with_unescape(false)`, the backslash pairs are kept unchanged.
+    /// Mono-rust only uses `with_unescape(false)`, so at Sigma, we can read
+    /// this as equivalent to `Preserve`.
+    Decode,
+    /// Recognize escapes so an escaped quote stays inside the string.
+    /// Keep both characters of each escape in the token value, regardless of `with_unescape`.
+    /// For example, BigQuery `r'\d+'` keeps `\d+`; `Decode` turns it into `d+`.
+    Preserve,
+}
+
+impl BackslashEscape {
+    fn when_supported(self, dialect: &dyn Dialect) -> Self {
+        if dialect.supports_string_literal_backslash_escape() {
+            self
+        } else {
+            Self::Disabled
+        }
+    }
+}
+
 /// Settings for tokenizing a quoted string literal.
 struct TokenizeQuotedStringSettings {
     /// The character used to quote the string.
@@ -878,9 +904,9 @@ struct TokenizeQuotedStringSettings {
     /// already parsed the first quote for some reason, then this value
     /// is set to 1, flagging to look to consume only 2 leading quotes.
     num_opening_quotes_to_consume: u8,
-    /// True if the string uses backslash escaping of special characters
+    /// How the string handles backslash escapes of special characters
     /// e.g `'abc\ndef\'ghi'
-    backslash_escape: bool,
+    backslash_escape: BackslashEscape,
 }
 
 /// SQL Tokenizer
@@ -1135,7 +1161,7 @@ impl<'a> Tokenizer<'a> {
                                     .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                         chars,
                                         '\'',
-                                        false,
+                                        BackslashEscape::Preserve.when_supported(self.dialect),
                                         Token::SingleQuotedByteStringLiteral,
                                         Token::TripleSingleQuotedByteStringLiteral,
                                     );
@@ -1149,7 +1175,7 @@ impl<'a> Tokenizer<'a> {
                                     .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                         chars,
                                         '"',
-                                        false,
+                                        BackslashEscape::Preserve.when_supported(self.dialect),
                                         Token::DoubleQuotedByteStringLiteral,
                                         Token::TripleDoubleQuotedByteStringLiteral,
                                     );
@@ -1172,7 +1198,7 @@ impl<'a> Tokenizer<'a> {
                             .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                 chars,
                                 '\'',
-                                false,
+                                BackslashEscape::Preserve.when_supported(self.dialect),
                                 Token::SingleQuotedRawStringLiteral,
                                 Token::TripleSingleQuotedRawStringLiteral,
                             ),
@@ -1180,7 +1206,7 @@ impl<'a> Tokenizer<'a> {
                             .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                 chars,
                                 '"',
-                                false,
+                                BackslashEscape::Preserve.when_supported(self.dialect),
                                 Token::DoubleQuotedRawStringLiteral,
                                 Token::TripleDoubleQuotedRawStringLiteral,
                             ),
@@ -1290,7 +1316,7 @@ impl<'a> Tokenizer<'a> {
                             .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                 chars,
                                 '\'',
-                                self.dialect.supports_string_literal_backslash_escape(),
+                                BackslashEscape::Decode.when_supported(self.dialect),
                                 Token::SingleQuotedString,
                                 Token::TripleSingleQuotedString,
                             );
@@ -1312,7 +1338,7 @@ impl<'a> Tokenizer<'a> {
                             .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                 chars,
                                 '"',
-                                self.dialect.supports_string_literal_backslash_escape(),
+                                BackslashEscape::Decode.when_supported(self.dialect),
                                 Token::DoubleQuotedString,
                                 Token::TripleDoubleQuotedString,
                             );
@@ -2176,7 +2202,7 @@ impl<'a> Tokenizer<'a> {
         &self,
         chars: &mut State,
         quote_style: char,
-        backslash_escape: bool,
+        backslash_escape: BackslashEscape,
         single_quote_token: F,
         triple_quote_token: F,
     ) -> Result<Option<Token>, TokenizerError>
@@ -2240,7 +2266,11 @@ impl<'a> Tokenizer<'a> {
                 quote_style,
                 num_quote_chars: NumStringQuoteChars::One,
                 num_opening_quotes_to_consume: 1,
-                backslash_escape,
+                backslash_escape: if backslash_escape {
+                    BackslashEscape::Decode
+                } else {
+                    BackslashEscape::Disabled
+                },
             },
         )
     }
@@ -2357,7 +2387,7 @@ impl<'a> Tokenizer<'a> {
                         return Ok(s);
                     }
                 }
-                '\\' if settings.backslash_escape => {
+                '\\' if !matches!(settings.backslash_escape, BackslashEscape::Disabled) => {
                     // consume backslash
                     chars.next();
 
@@ -2365,6 +2395,7 @@ impl<'a> Tokenizer<'a> {
 
                     if let Some(next) = chars.peek() {
                         if !self.unescape
+                            || matches!(settings.backslash_escape, BackslashEscape::Preserve)
                             || (self.dialect.ignores_wildcard_escapes()
                                 && (*next == '%' || *next == '_'))
                         {
