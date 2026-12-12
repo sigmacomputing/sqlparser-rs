@@ -40,16 +40,12 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "visitor")]
 use sqlparser_derive::{Visit, VisitMut};
 
+use crate::ast::{DollarQuotedString, QuoteDelimitedString};
 use crate::dialect::Dialect;
 use crate::dialect::{
     BigQueryDialect, DuckDbDialect, GenericDialect, MySqlDialect, PostgreSqlDialect,
-    SnowflakeDialect,
 };
 use crate::keywords::{Keyword, ALL_KEYWORDS, ALL_KEYWORDS_INDEX};
-use crate::{
-    ast::{DollarQuotedString, QuoteDelimitedString},
-    dialect::HiveDialect,
-};
 
 /// SQL Token enumeration
 #[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
@@ -870,6 +866,32 @@ enum NumStringQuoteChars {
     Many(NonZeroU8),
 }
 
+#[derive(Clone, Copy)]
+enum BackslashEscape {
+    /// Treat backslashes as ordinary characters.
+    /// Token will end at the next quote as a backslash cannot escape it.
+    Disabled,
+    /// Recognize escapes and decode them when unescaping is enabled.
+    /// With `with_unescape(false)`, the backslash pairs are kept unchanged.
+    /// Mono-rust only uses `with_unescape(false)`, so at Sigma, we can read
+    /// this as equivalent to `Preserve`.
+    Decode,
+    /// Recognize escapes so an escaped quote stays inside the string.
+    /// Keep both characters of each escape in the token value, regardless of `with_unescape`.
+    /// For example, BigQuery `r'\d+'` keeps `\d+`; `Decode` turns it into `d+`.
+    Preserve,
+}
+
+impl BackslashEscape {
+    fn when_supported(self, dialect: &dyn Dialect) -> Self {
+        if dialect.supports_string_literal_backslash_escape() {
+            self
+        } else {
+            Self::Disabled
+        }
+    }
+}
+
 /// Settings for tokenizing a quoted string literal.
 struct TokenizeQuotedStringSettings {
     /// The character used to quote the string.
@@ -882,9 +904,9 @@ struct TokenizeQuotedStringSettings {
     /// already parsed the first quote for some reason, then this value
     /// is set to 1, flagging to look to consume only 2 leading quotes.
     num_opening_quotes_to_consume: u8,
-    /// True if the string uses backslash escaping of special characters
+    /// How the string handles backslash escapes of special characters
     /// e.g `'abc\ndef\'ghi'
-    backslash_escape: bool,
+    backslash_escape: BackslashEscape,
 }
 
 /// SQL Tokenizer
@@ -1139,7 +1161,7 @@ impl<'a> Tokenizer<'a> {
                                     .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                         chars,
                                         '\'',
-                                        false,
+                                        BackslashEscape::Preserve.when_supported(self.dialect),
                                         Token::SingleQuotedByteStringLiteral,
                                         Token::TripleSingleQuotedByteStringLiteral,
                                     );
@@ -1153,7 +1175,7 @@ impl<'a> Tokenizer<'a> {
                                     .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                         chars,
                                         '"',
-                                        false,
+                                        BackslashEscape::Preserve.when_supported(self.dialect),
                                         Token::DoubleQuotedByteStringLiteral,
                                         Token::TripleDoubleQuotedByteStringLiteral,
                                     );
@@ -1176,7 +1198,7 @@ impl<'a> Tokenizer<'a> {
                             .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                 chars,
                                 '\'',
-                                false,
+                                BackslashEscape::Preserve.when_supported(self.dialect),
                                 Token::SingleQuotedRawStringLiteral,
                                 Token::TripleSingleQuotedRawStringLiteral,
                             ),
@@ -1184,7 +1206,7 @@ impl<'a> Tokenizer<'a> {
                             .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                 chars,
                                 '"',
-                                false,
+                                BackslashEscape::Preserve.when_supported(self.dialect),
                                 Token::DoubleQuotedRawStringLiteral,
                                 Token::TripleDoubleQuotedRawStringLiteral,
                             ),
@@ -1294,7 +1316,7 @@ impl<'a> Tokenizer<'a> {
                             .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                 chars,
                                 '\'',
-                                self.dialect.supports_string_literal_backslash_escape(),
+                                BackslashEscape::Decode.when_supported(self.dialect),
                                 Token::SingleQuotedString,
                                 Token::TripleSingleQuotedString,
                             );
@@ -1316,7 +1338,7 @@ impl<'a> Tokenizer<'a> {
                             .tokenize_single_or_triple_quoted_string::<fn(String) -> Token>(
                                 chars,
                                 '"',
-                                self.dialect.supports_string_literal_backslash_escape(),
+                                BackslashEscape::Decode.when_supported(self.dialect),
                                 Token::DoubleQuotedString,
                                 Token::TripleDoubleQuotedString,
                             );
@@ -1564,8 +1586,8 @@ impl<'a> Tokenizer<'a> {
                             chars.next(); // consume the '*', starting a multi-line comment
                             self.tokenize_multiline_comment(chars)
                         }
-                        Some('/') if dialect_of!(self is SnowflakeDialect) => {
-                            chars.next(); // consume the second '/', starting a snowflake single-line comment
+                        Some('/') if self.dialect.supports_double_slash_comments() => {
+                            chars.next(); // consume the second '/', starting a single-line comment
                             let comment = self.tokenize_single_line_comment(chars);
                             Ok(Some(Token::Whitespace(Whitespace::SingleLineComment {
                                 prefix: "//".to_owned(),
@@ -1811,9 +1833,11 @@ impl<'a> Tokenizer<'a> {
                     }
                 }
                 '}' => self.consume_and_return(chars, Token::RBrace),
-                '#' if dialect_of!(self is SnowflakeDialect | BigQueryDialect | MySqlDialect | HiveDialect) =>
+                '#' if self
+                    .dialect
+                    .starts_hash_comment(chars.peekable.clone().nth(1)) =>
                 {
-                    chars.next(); // consume the '#', starting a snowflake single-line comment
+                    chars.next(); // consume the '#', starting a single-line comment
                     let comment = self.tokenize_single_line_comment(chars);
                     Ok(Some(Token::Whitespace(Whitespace::SingleLineComment {
                         prefix: "#".to_owned(),
@@ -2178,7 +2202,7 @@ impl<'a> Tokenizer<'a> {
         &self,
         chars: &mut State,
         quote_style: char,
-        backslash_escape: bool,
+        backslash_escape: BackslashEscape,
         single_quote_token: F,
         triple_quote_token: F,
     ) -> Result<Option<Token>, TokenizerError>
@@ -2242,7 +2266,11 @@ impl<'a> Tokenizer<'a> {
                 quote_style,
                 num_quote_chars: NumStringQuoteChars::One,
                 num_opening_quotes_to_consume: 1,
-                backslash_escape,
+                backslash_escape: if backslash_escape {
+                    BackslashEscape::Decode
+                } else {
+                    BackslashEscape::Disabled
+                },
             },
         )
     }
@@ -2359,7 +2387,7 @@ impl<'a> Tokenizer<'a> {
                         return Ok(s);
                     }
                 }
-                '\\' if settings.backslash_escape => {
+                '\\' if !matches!(settings.backslash_escape, BackslashEscape::Disabled) => {
                     // consume backslash
                     chars.next();
 
@@ -2367,6 +2395,7 @@ impl<'a> Tokenizer<'a> {
 
                     if let Some(next) = chars.peek() {
                         if !self.unescape
+                            || matches!(settings.backslash_escape, BackslashEscape::Preserve)
                             || (self.dialect.ignores_wildcard_escapes()
                                 && (*next == '%' || *next == '_'))
                         {
@@ -2450,6 +2479,18 @@ impl<'a> Tokenizer<'a> {
         let mut last_char = None;
         let mut s = String::new();
         while let Some(ch) = chars.next() {
+            if ch == '\\' && self.dialect.supports_quoted_identifier_backslash_escape() {
+                if let Some(&next) = chars.peek() {
+                    if next == quote_end || next == '\\' {
+                        if !self.unescape {
+                            s.push(ch);
+                        }
+                        chars.next();
+                        s.push(next);
+                        continue;
+                    }
+                }
+            }
             if ch == quote_end {
                 if chars.peek() == Some(&quote_end) {
                     chars.next();
@@ -2725,7 +2766,7 @@ mod tests {
     use super::*;
     use crate::dialect::{
         BigQueryDialect, ClickHouseDialect, HiveDialect, MsSqlDialect, MySqlDialect,
-        PostgreSqlDialect, SQLiteDialect,
+        PostgreSqlDialect, SQLiteDialect, SnowflakeDialect,
     };
     use crate::test_utils::{all_dialects, all_dialects_except, all_dialects_where};
     use core::fmt::Debug;

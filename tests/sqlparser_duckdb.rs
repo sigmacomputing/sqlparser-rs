@@ -911,3 +911,43 @@ fn test_duckdb_lambda_function() {
     let sql_transform = "SELECT list_transform([1, 2, 3], lambda x : x * 2)";
     duckdb().verified_stmt(sql_transform);
 }
+
+#[test]
+fn tokenize_nested_comment_boundaries() {
+    use sqlparser::tokenizer::{Token, Whitespace};
+
+    duckdb().tokenizes_to(
+        r"SELECT /* outer /* inner */ tail */+1",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::Whitespace(Whitespace::MultiLineComment(
+                " outer /* inner */ tail ".into(),
+            )),
+            Token::Plus,
+            Token::Number("1".into(), false),
+        ],
+    );
+}
+
+#[test]
+fn tokenize_escape_string_boundaries() {
+    use sqlparser::tokenizer::{Token, Whitespace};
+
+    duckdb().tokenizes_to(
+        r"SELECT E'one\' two'",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::EscapedStringLiteral("one' two".into()),
+        ],
+    );
+    duckdb().tokenizes_to(
+        r"SELECT e'\\'",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::EscapedStringLiteral(r"\".into()),
+        ],
+    );
+}

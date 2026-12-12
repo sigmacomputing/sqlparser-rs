@@ -1879,3 +1879,76 @@ fn clickhouse_and_generic() -> TestedDialects {
         Box::new(GenericDialect {}),
     ])
 }
+
+#[test]
+fn tokenize_comment_boundaries() {
+    use sqlparser::tokenizer::{Token, Whitespace};
+
+    clickhouse().tokenizes_to(
+        r#"#!bin
+# text
+// text
+SELECT 1"#,
+        vec![
+            Token::Whitespace(Whitespace::SingleLineComment {
+                prefix: "#".into(),
+                comment: "!bin".into(),
+            }),
+            Token::Whitespace(Whitespace::Newline),
+            Token::Whitespace(Whitespace::SingleLineComment {
+                prefix: "#".into(),
+                comment: " text".into(),
+            }),
+            Token::Whitespace(Whitespace::Newline),
+            Token::Whitespace(Whitespace::SingleLineComment {
+                prefix: "//".into(),
+                comment: " text".into(),
+            }),
+            Token::Whitespace(Whitespace::Newline),
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::Number("1".into(), false),
+        ],
+    );
+    clickhouse().tokenizes_to(
+        "SELECT 1 #name",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::Number("1".into(), false),
+            Token::Whitespace(Whitespace::Space),
+            Token::Sharp,
+            Token::make_word("name", None),
+        ],
+    );
+}
+
+#[test]
+fn tokenize_quoted_identifier_boundaries() {
+    use sqlparser::tokenizer::{Token, Whitespace};
+
+    clickhouse().tokenizes_to(
+        r#"SELECT "a\" b""#,
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("a\" b", Some('"')),
+        ],
+    );
+    clickhouse().tokenizes_to(
+        r"SELECT `a\` b`",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("a` b", Some('`')),
+        ],
+    );
+    clickhouse().tokenizes_to(
+        r"SELECT `c\\`",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word(r"c\", Some('`')),
+        ],
+    );
+}

@@ -2950,3 +2950,69 @@ fn test_create_snapshot_table() {
         "CREATE SNAPSHOT TABLE IF NOT EXISTS dataset_id.table1 CLONE dataset_id.table2 FOR SYSTEM_TIME AS OF TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 HOUR) OPTIONS(expiration_timestamp = TIMESTAMP '2025-01-01 00:00:00 UTC')",
     );
 }
+
+#[test]
+fn tokenize_quoted_identifier_boundaries() {
+    use sqlparser::tokenizer::Whitespace;
+
+    bigquery().tokenizes_to(
+        r"SELECT `x\` y`",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word("x` y", Some('`')),
+        ],
+    );
+    bigquery().tokenizes_to(
+        r"SELECT `z\\`",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::make_word(r"z\", Some('`')),
+        ],
+    );
+}
+
+#[test]
+fn tokenize_escaped_delimiters_in_byte_literals() {
+    use sqlparser::tokenizer::Whitespace;
+
+    bigquery().tokenizes_to(
+        r"SELECT b'a\' b'",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::SingleQuotedByteStringLiteral(r"a\' b".into()),
+        ],
+    );
+    bigquery().tokenizes_to(
+        r#"SELECT B"""e\""" f""""#,
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::TripleDoubleQuotedByteStringLiteral(r#"e\""" f"#.into()),
+        ],
+    );
+}
+
+#[test]
+fn tokenize_escaped_delimiters_in_raw_literals() {
+    use sqlparser::tokenizer::Whitespace;
+
+    bigquery().tokenizes_to(
+        r#"SELECT R"c\" d""#,
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::DoubleQuotedRawStringLiteral(r#"c\" d"#.into()),
+        ],
+    );
+    bigquery().tokenizes_to(
+        r"SELECT r'e\\'",
+        vec![
+            Token::make_keyword("SELECT"),
+            Token::Whitespace(Whitespace::Space),
+            Token::SingleQuotedRawStringLiteral(r"e\\".into()),
+        ],
+    );
+}
